@@ -3,13 +3,14 @@ import re
 import time
 from typing import TypedDict
 
-from duckduckgo_search import DDGS
+from ddgs import DDGS
 from langchain_ollama import ChatOllama
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
+SEARCH_MAX_RESULTS = int(os.getenv("SEARCH_MAX_RESULTS", "10"))
 
 
 # ── State ───────────────────────────────────────────────────────────────────────
@@ -74,7 +75,7 @@ def make_research_node(llm, on_progress=None):
         # Step 1: Use DuckDuckGo to gather web results
         ddgs = DDGS()
         query = f"{state['topic']} {state['clarifications'][:100]}"
-        search_results = ddgs.text(query, max_results=10)
+        search_results = ddgs.text(query, max_results=SEARCH_MAX_RESULTS)
 
         sources = []
         search_context = ""

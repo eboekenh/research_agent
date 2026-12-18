@@ -12,27 +12,9 @@
 
 ## Why this project
 
-Most "AI research" demos hallucinate confidently and call it done. This project takes the opposite stance: **every claim in the output is tied to a retrieved source, every run is checkpointed, and the agent pauses to scope the question before spending tokens.** It is a small but honest implementation of the patterns real agentic systems need — tool use, orchestrated state, human-in-the-loop, and persistent memory — deliberately kept simple enough to read in one sitting.
+Most "AI research" demos hallucinate confidently and call it done. This project takes the opposite stance: **the report is written from retrieved web sources, the model is asked to cite them, and the agent pauses to scope the question before it searches.** It is a small but honest implementation of the patterns real agentic systems need — tool use, orchestrated state, human-in-the-loop, and persistent memory — deliberately kept simple enough to read in one sitting.
 
 Built as part of my applied agentic-AI work. A good companion piece alongside the rest of my portfolio at **[github.com/eboekenh](https://github.com/eboekenh)**.
-
----
-
-## Demo
-
-<!--
-  To drop in a real demo GIF:
-  1. Record the Flask app (http://localhost:5000) while running a query end-to-end.
-     macOS: QuickTime → File → New Screen Recording, or LICEcap (https://www.cockos.com/licecap/)
-     Linux: peek (https://github.com/phw/peek) or Kooha
-  2. Convert/trim to a web-friendly GIF:
-       ffmpeg -i demo.mov -vf "fps=12,scale=1000:-1:flags=lanczos" -loop 0 docs/demo.gif
-  3. Replace the architecture image reference below with:  ![Demo](docs/demo.gif)
--->
-
-![Architecture](docs/architecture.png)
-
-A recorded demo (`docs/demo.gif`) will replace the diagram above; see the comment in this file for the exact capture + `ffmpeg` recipe.
 
 ---
 
@@ -45,7 +27,7 @@ Agent generates clarifying questions  ──  LangGraph  interrupt()
    ↓                                        (pauses the graph)
 User answers
    ↓
-Agent searches the web (10+ sources via DuckDuckGo)
+Agent searches the web (10 results by default, via DuckDuckGo)
    ↓
 Agent synthesizes findings through a local LLM (Ollama)
    ↓
@@ -59,38 +41,52 @@ Session state + report persisted to SQLite and /reports
 | | |
 |---|---|
 | **Human-in-the-loop** | The graph pauses with `interrupt()` / resumes with `Command(resume=...)` — the agent refuses to guess scope |
-| **Tool use** | DuckDuckGo search as a first-class tool; results feed the next graph node |
-| **Local inference** | Runs entirely through Ollama — no API keys, no data leaves the host |
-| **Memory / persistence** | Typed graph state checkpointed per session; full history archived in SQLite |
-| **Source-grounded output** | Inline citations, sources list, and reproducible Markdown reports on disk |
+| **Tool use** | DuckDuckGo search; the results feed the research notes |
+| **Local inference** | Runs entirely through Ollama — no API keys; only the search query leaves the host |
+| **Memory / persistence** | Graph state is kept in memory during a session; finished reports are archived in SQLite |
+| **Source-grounded output** | Retrieved sources are stored with each report; the model is asked for inline citations and a sources list |
 | **Dual interface** | CLI for power users; Flask web app with SSE streaming for progress + rendered output |
 
 ---
 
 ## Architecture
 
-![System architecture](docs/architecture.png)
+```mermaid
+flowchart TD
+    UI[CLI or Flask web app] --> A
+    subgraph LangGraph StateGraph
+        A[clarify: asks 3 to 5 questions and pauses] --> B[research: web search and notes]
+        B --> C[write_report: Markdown report]
+        C --> D[save_report: file in reports/]
+    end
+    A -.-> LLM[Ollama, local model]
+    B -.-> LLM
+    C -.-> LLM
+    B -.-> DDG[DuckDuckGo search]
+    D --> DB[(SQLite history, saved by the CLI or web app)]
+```
 
-The agent is a LangGraph `StateGraph` with five nodes. Each transition reads and writes a shared, typed state dict — which is what enables resume, observability, and clean separation between orchestration, model calls, and tool use.
+The agent is a LangGraph `StateGraph` with four nodes. Each node reads and writes a shared, typed state.
 
 | Node | Responsibility | Key primitives |
 |------|----------------|----------------|
-| **1 · clarify** | Generate 2–3 scoping questions, pause for the user | `interrupt()` / `Command(resume=)` |
-| **2 · research** | Query DuckDuckGo, collect ≥10 sources, attach to state | Tool-calling pattern |
-| **3 · synthesize** | LLM reasoning over retrieved sources | Ollama via `langchain-ollama` |
-| **4 · write** | Render structured Markdown with inline citations | Prompt template + sources |
-| **5 · persist** | Save report to disk + full session to SQLite | SQLAlchemy session |
+| **1 · clarify** | Generate 3 to 5 scoping questions, pause for the user | `interrupt()` / `Command(resume=)` |
+| **2 · research** | Search the web (10 results by default) and let the model turn them into notes with source numbers | `ddgs`, Ollama via `langchain-ollama` |
+| **3 · write_report** | Write a structured Markdown report from the notes | Prompt template |
+| **4 · save_report** | Save the report to `reports/` | File system |
 
-State shape (simplified):
+After the graph has finished, the CLI or the web app stores the session in SQLite.
+
+State shape:
 
 ```python
 class ResearchState(TypedDict):
     topic: str
-    clarifications: list[str]
-    sources: list[Source]        # url · title · snippet
-    draft: str
-    citations: list[Citation]
-    session_id: str
+    clarifications: str
+    research_notes: str
+    sources: list[dict]          # url · title
+    report: str
+    report_path: str
 ```
 
 ---
@@ -138,7 +134,10 @@ The web UI adds:
 |---|---|---|
 | `OLLAMA_MODEL` | `llama3.2:3b` | Any Ollama-available model (e.g. `llama3.1:8b`, `mistral`) |
 | `DATABASE_URL` | `sqlite:///research_agent.db` | SQLAlchemy connection string |
-| `SEARCH_MAX_RESULTS` | `10` | Number of web sources collected per run |
+| `SEARCH_MAX_RESULTS` | `10` | Maximum number of web results per run |
+| `FLASK_HOST` | `127.0.0.1` | Address of the web app; only reachable from this computer by default |
+| `FLASK_PORT` | `5000` | Port of the web app |
+| `FLASK_DEBUG` | `False` | Flask debug mode |
 
 Example:
 
@@ -164,7 +163,6 @@ Copy `.env.example` to `.env` for a project-local override.
 │   └── test_graph.py           # Graph-level tests
 ├── reports/                    # Generated Markdown reports
 ├── docs/
-│   ├── architecture.png        # System diagram (this README)
 │   ├── TECHNICAL_DOCUMENTATION.md
 │   └── BUSINESS_REPORT.md
 ├── .env.example
@@ -178,8 +176,26 @@ Copy `.env.example` to `.env` for a project-local override.
 - **Local LLM by default.** Using Ollama keeps the cost and privacy story clean — useful for anyone running this against sensitive topics. Swapping to a hosted model is a one-line change.
 - **Human-in-the-loop is the *first* node, not an afterthought.** Most "research agent" demos skip clarification and pay for it in wasted retrieval. The `interrupt()`/`Command(resume=)` pattern is cheap to implement and dramatically improves output quality.
 - **Typed state instead of a grab-bag dict.** The `ResearchState` TypedDict makes the graph readable and makes future nodes easy to plug in.
-- **Separation of orchestration (graph.py), interface (CLI / Flask), and persistence (db.py).** Each layer is independently testable; `tests/test_graph.py` exercises the graph without needing a live LLM.
+- **Separation of orchestration (graph.py), interface (CLI / Flask), and persistence (db.py).** Each layer is independently testable; `tests/test_graph.py` runs the whole graph with a fake model and a fake search.
 - **Report artifacts are first-class.** Reports land in `reports/` as versioned Markdown *and* in SQLite — one for humans, one for programmatic retrieval.
+
+---
+
+## Limitations
+
+- Citations are requested in the prompt but not checked automatically. The quality depends on the model: the sample report `reports/ai_in_education.md` lists its references without links.
+- The agent reads search result snippets, not the full pages.
+- LangGraph runs the `clarify` node again when the session resumes, so the questions are generated twice. Splitting the node would save one model call.
+- A running session is lost when the process stops, because the graph state is kept in memory.
+
+---
+
+## Tests
+
+```bash
+pip install pytest
+pytest -q
+```
 
 ---
 
@@ -189,10 +205,10 @@ Common extension points and where to start:
 
 | Goal | Change |
 |---|---|
-| Add a new tool (e.g. arXiv, internal wiki) | Add a node in `graph.py` and route from `research` |
+| Add a new tool (e.g. arXiv, internal wiki) | Add a node in `graph.py` next to `research` |
 | Swap the LLM provider | Replace the `langchain-ollama` client in `graph.py` |
-| Add evaluation / scoring | Add a `score` node after `write` and persist metrics in `db.py` |
-| Add multi-agent critique | Add a `critique` subgraph between `write` and `persist` |
+| Add evaluation / scoring | Add a `score` node after `write_report` and persist metrics in `db.py` |
+| Add multi-agent critique | Add a `critique` subgraph between `write_report` and `save_report` |
 
 ---
 
@@ -202,7 +218,7 @@ Common extension points and where to start:
 |---|---|
 | Orchestration | [LangGraph](https://github.com/langchain-ai/langgraph) `StateGraph` with `interrupt()` / `Command(resume=)` |
 | LLM runtime | [Ollama](https://ollama.ai/) (local) via [`langchain-ollama`](https://python.langchain.com/docs/integrations/llms/ollama/) |
-| Retrieval tool | [DuckDuckGo Search](https://pypi.org/project/duckduckgo-search/) |
+| Retrieval tool | [DuckDuckGo Search](https://pypi.org/project/ddgs/) |
 | Backend | [Flask](https://flask.palletsprojects.com/) + Server-Sent Events |
 | Storage | [SQLite](https://www.sqlite.org/) + [SQLAlchemy](https://www.sqlalchemy.org/) |
 | Frontend | Vanilla JS + [marked.js](https://marked.js.org/) |

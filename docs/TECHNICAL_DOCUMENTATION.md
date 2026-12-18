@@ -202,9 +202,9 @@ START → clarify → research → write_report → save_report → END
 
 **2. Research Node**
 - Constructs a search query from topic + clarifications
-- Executes `DDGS().text(query, max_results=10)` for web search
+- Executes `DDGS().text(query, max_results=SEARCH_MAX_RESULTS)` for web search
 - Extracts title, URL, and body snippet from each result
-- Feeds all 10 results to the LLM with a synthesis prompt
+- Feeds all results (10 by default) to the LLM with a synthesis prompt
 - Returns structured research notes with source references
 
 **3. Write Report Node**
@@ -344,6 +344,8 @@ python web_app/app.py
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `OLLAMA_MODEL` | `llama3.2:3b` | Ollama model name. Set via environment variable to use a different model (e.g., `llama3.1:8b`, `mistral`) |
+| `SEARCH_MAX_RESULTS` | `10` | Maximum number of web results per run |
+| `FLASK_HOST`, `FLASK_PORT`, `FLASK_DEBUG` | `127.0.0.1`, `5000`, `False` | Settings of the web app |
 | `DATABASE_URL` | `sqlite:///research_agent.db` | SQLAlchemy connection string. Supports any SQLAlchemy-compatible backend |
 
 ---
@@ -351,7 +353,7 @@ python web_app/app.py
 ## Project Structure
 
 ```
-genai_bootcamp_udemy/
+research_agent/
 ├── graph.py                  # LangGraph workflow definition (core engine)
 ├── db.py                     # SQLAlchemy models and database helpers
 ├── research_agent.py         # CLI interface

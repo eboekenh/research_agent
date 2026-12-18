@@ -6,7 +6,7 @@ Run with:
 """
 
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 
 # ---------------------------------------------------------------------------
@@ -53,44 +53,83 @@ def test_build_graph_accepts_progress_callback():
 
 
 # ---------------------------------------------------------------------------
+# Full workflow, with a fake model and a fake web search
+# ---------------------------------------------------------------------------
+
+def test_workflow_pauses_then_writes_report(tmp_path, monkeypatch):
+    """The graph should stop for the user's answers, then search, write and save."""
+    import graph as graph_module
+    from langgraph.types import Command
+
+    monkeypatch.chdir(tmp_path)
+    prompts, searches = [], []
+
+    class FakeModel:
+        def invoke(self, prompt):
+            prompts.append(prompt)
+            return MagicMock(content=f"# Answer {len(prompts)}")
+
+    class FakeSearch:
+        def text(self, query, max_results):
+            searches.append((query, max_results))
+            return [{"title": "Example", "href": "https://example.com", "body": "A fact"}]
+
+    monkeypatch.setattr(graph_module, "ChatOllama", lambda **kwargs: FakeModel())
+    monkeypatch.setattr(graph_module, "DDGS", FakeSearch)
+    monkeypatch.setattr(graph_module, "SEARCH_MAX_RESULTS", 3)
+
+    graph = graph_module.build_graph()
+    config = {"configurable": {"thread_id": "test"}}
+
+    paused = graph.invoke({"topic": "Heat pumps"}, config)
+    assert paused["__interrupt__"][0].value == "# Answer 1"
+    assert searches == []
+
+    result = graph.invoke(Command(resume="Focus on costs"), config)
+    assert searches == [("Heat pumps Focus on costs", 3)]
+    assert "https://example.com" in prompts[-2]  # the notes prompt, before the report prompt
+    assert result["sources"] == [{"url": "https://example.com", "title": "Example"}]
+    assert (tmp_path / "reports" / "heat_pumps.md").read_text(encoding="utf-8") == result["report"]
+
+
+# ---------------------------------------------------------------------------
 # db module tests
 # ---------------------------------------------------------------------------
 
-def test_init_db_creates_tables():
-    """init_db() should run without errors and create the database tables."""
-    import os
-    from db import init_db
+@pytest.fixture
+def temp_db(tmp_path, monkeypatch):
+    """Point the db module to a temporary database, so that real history stays untouched."""
+    import db
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
 
-    # Use an in-memory / temp DB to avoid polluting the project DB
-    with patch("db.DATABASE_URL", "sqlite:///test_temp.db"):
-        init_db()
+    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setattr(db, "engine", engine)
+    monkeypatch.setattr(db, "SessionLocal", sessionmaker(bind=engine))
+    db.init_db()
+    yield db
+    engine.dispose()
 
-    # Clean up
-    if os.path.exists("test_temp.db"):
-        os.remove("test_temp.db")
+
+def test_init_db_creates_tables(temp_db):
+    """init_db() should create the research table."""
+    from sqlalchemy import inspect
+
+    assert "researches" in inspect(temp_db.engine).get_table_names()
 
 
-def test_save_research_stores_record():
+def test_save_research_stores_record(temp_db):
     """save_research() should persist a record that can be queried back."""
-    import os
-    from db import init_db, save_research, get_all_research
+    research_id = temp_db.save_research(
+        topic="Test Topic",
+        clarifications="No clarifications",
+        report="# Test Report",
+        report_path="reports/test.md",
+        sources=[{"title": "Src", "url": "https://src.com"}],
+    )
 
-    with patch("db.DATABASE_URL", "sqlite:///test_save.db"):
-        init_db()
-        save_research(
-            topic="Test Topic",
-            clarifications="No clarifications",
-            report="# Test Report",
-            report_path="reports/test.md",
-            sources=[{"title": "Src", "url": "https://src.com", "snippet": "..."}],
-        )
-        records = get_all_research()
-
-    assert len(records) >= 1
-    assert records[0]["topic"] == "Test Topic"
-
-    if os.path.exists("test_save.db"):
-        os.remove("test_save.db")
+    assert [r["topic"] for r in temp_db.get_all_researches()] == ["Test Topic"]
+    assert temp_db.get_research(research_id)["report"] == "# Test Report"
 
 
 # ---------------------------------------------------------------------------

@@ -64,7 +64,7 @@ The AI Research Agent replaces the manual research workflow with an automated, r
 
 ```
 User enters topic → AI asks clarifying questions → User answers →
-AI searches the web (10+ sources) → AI synthesizes findings →
+AI searches the web (10 results by default) → AI synthesizes findings →
 AI writes structured report → Report saved & archived
 ```
 
@@ -82,7 +82,7 @@ This mirrors how a skilled human research assistant would operate — asking "Wh
 
 #### 2. Grounded in Real Sources
 
-The system searches the live web using DuckDuckGo, retrieving 10+ real sources per query. Every claim in the final report can be traced back to a cited source. This dramatically reduces **hallucination risk** — the primary concern with generative AI in professional settings.
+The system searches the live web using DuckDuckGo, retrieving 10 results per query by default. The model is asked to cite them, and the sources are stored with each report. This helps to reduce **hallucination risk** — the primary concern with generative AI in professional settings.
 
 #### 3. Zero Cost, Zero Data Leakage
 

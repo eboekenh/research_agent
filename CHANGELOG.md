@@ -31,6 +31,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Database tests use a temporary database and the existing `get_all_researches()` function
+- `SEARCH_MAX_RESULTS` and the `FLASK_*` variables are now read by the code
+- README, documentation and diagram describe the four nodes that exist
+
+### Changed
+- Search package `duckduckgo-search` replaced by its successor `ddgs`
+- The web app listens on `127.0.0.1` with debug mode off by default
+
+### Added
+- Workflow test with a fake model and a fake search
+
 ### Planned
 - Support for additional LLM providers (OpenAI, Anthropic) via environment variable toggle
 - Export reports in PDF and DOCX formats
