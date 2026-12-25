@@ -153,13 +153,13 @@ where they improve readability. Cite sources inline where relevant."""
     return write_report
 
 
-def make_save_report_node(on_progress=None):
+def make_save_report_node(on_progress=None, reports_dir="reports"):
     def save_report(state: ResearchState) -> dict:
-        os.makedirs("reports", exist_ok=True)
+        os.makedirs(reports_dir, exist_ok=True)
 
         safe_name = re.sub(r"[^\w\s-]", "", state["topic"].lower())
         safe_name = re.sub(r"[\s]+", "_", safe_name).strip("_")[:80]
-        filepath = os.path.join("reports", f"{safe_name}.md")
+        filepath = os.path.join(reports_dir, f"{safe_name}.md")
 
         with open(filepath, "w", encoding="utf-8") as f:
             f.write(state["report"])
@@ -174,15 +174,17 @@ def make_save_report_node(on_progress=None):
 
 # ── Build the Graph ─────────────────────────────────────────────────────────────
 
-def build_graph(on_progress=None):
-    llm = ChatOllama(model=OLLAMA_MODEL, temperature=0.7)
+def build_graph(on_progress=None, llm=None, reports_dir="reports"):
+    """Build the workflow. Without ``llm`` the local Ollama model is used."""
+    if llm is None:
+        llm = ChatOllama(model=OLLAMA_MODEL, temperature=0.7)
 
     builder = StateGraph(ResearchState)
 
     builder.add_node("clarify", make_clarify_node(llm, on_progress))
     builder.add_node("research", make_research_node(llm, on_progress))
     builder.add_node("write_report", make_write_report_node(llm, on_progress))
-    builder.add_node("save_report", make_save_report_node(on_progress))
+    builder.add_node("save_report", make_save_report_node(on_progress, reports_dir))
 
     builder.add_edge(START, "clarify")
     builder.add_edge("clarify", "research")
