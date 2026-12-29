@@ -10,7 +10,7 @@
 
 ---
 
-**Live demo:** [ecems-research-agent.streamlit.app](https://ecems-research-agent.streamlit.app). It shows a saved example. The interface is available in English and German. For your own research you enter a Gemini key, which is used for your session only.
+**Live demo:** [ecems-research-agent.streamlit.app](https://ecems-research-agent.streamlit.app). It shows a saved example. For your own research you enter a Gemini key, which is used for your session only.
 
 ## Why this project
 
