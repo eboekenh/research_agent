@@ -40,3 +40,10 @@ def test_demo_asks_first_and_then_writes_the_report(monkeypatch):
     assert not app.exception
     assert any("# Fake report" in m.value for m in app.markdown)
     assert used_keys == ["visitor-key"]
+
+
+def test_demo_in_german():
+    app = AppTest.from_file("../streamlit_app.py", default_timeout=30).run()
+    app.radio[0].set_value("Deutsch").run()
+    assert not app.exception
+    assert app.button[0].label == "Stell mir zuerst Fragen"
