@@ -12,6 +12,8 @@
 
 **Live demo:** [ecems-research-agent.streamlit.app](https://ecems-research-agent.streamlit.app). It shows a saved example. For your own research you enter a Gemini key, which is used for your session only.
 
+> **Demo asleep?** Streamlit puts the app to sleep after 12 hours without visitors. Click **"Yes, get this app back up!"** and it opens after a short wait.
+
 ## Why this project
 
 Most "AI research" demos hallucinate confidently and call it done. This project takes the opposite stance: **the report is written from retrieved web sources, the model is asked to cite them, and the agent pauses to scope the question before it searches.** It is a small but honest implementation of the patterns real agentic systems need — tool use, orchestrated state, human-in-the-loop, and persistent memory — deliberately kept simple enough to read in one sitting.
